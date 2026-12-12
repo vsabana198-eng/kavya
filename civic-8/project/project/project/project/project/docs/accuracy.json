@@ -1,0 +1,20 @@
+{
+  "phrases": 61,
+  "filePhrases": 50,
+  "categoryAccuracyPct": 100,
+  "locationAccuracyPct": 100,
+  "fullyCorrectPct": 100,
+  "failing": 0,
+  "date": "2026-12-12",
+  "scope": "typed transcripts, English pack + Tanglish/Hindi-English phrases; speech recognition accuracy NOT measured",
+  "failures": [],
+  "heldOut": {
+    "phrases": 30,
+    "categoryAccuracyPct": 100,
+    "locationAccuracyPct": 96,
+    "fullyCorrectPct": 96.7,
+    "failures": [
+      "there is a deep pothole on Mount Road near Thousand Lights  ->  loc \"Thousand Lights\"!=mount road"
+    ]
+  }
+}

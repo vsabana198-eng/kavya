@@ -1,0 +1,27 @@
+# CivicLadder on Render: one web service serving the API + the built frontend.
+# Deploy: Render dashboard -> New -> Blueprint -> point at this repo (or the finale
+# branch; see docs/DEPLOY.md). Free tier works but wipes the disk, see the caveat.
+services:
+  - type: web
+    name: civicladder
+    runtime: node
+    plan: free
+    branch: main
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: OFFICER_PIN
+        generateValue: true   # random per deploy; read it in the Render dashboard
+      - key: SEED
+        value: "1"            # sample data on an empty DB; set "0" for a clean instance
+      - key: FILE_LIMIT_PER_HOUR
+        value: "5"            # filings per device per hour (spam control)
+      - key: DB_PATH
+        value: /var/data/civicladder.db   # persists only on paid disks
+    disk:
+      name: civicladder-data
+      mountPath: /var/data
+      sizeGB: 1

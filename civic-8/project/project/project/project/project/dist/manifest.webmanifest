@@ -1,0 +1,23 @@
+{
+  "name": "CivicLadder — Speak. Track. Escalate.",
+  "short_name": "CivicLadder",
+  "description": "Voice-first civic complaint registration and tracking for Chennai.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7F6F2",
+  "theme_color": "#0F766E",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
