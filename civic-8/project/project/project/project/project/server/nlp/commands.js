@@ -50,11 +50,13 @@ function parseOne(raw, context, lang) {
   if (state === 'need_location') {
     if (cmds.cancel.test(t)) return { type: 'cancel' };
     if (cmds.repeat.test(t)) return { type: 'repeat' };
+    if (cmds.useMyLocation && cmds.useMyLocation.test(t)) return { type: 'use_my_location' };
     const loc = extractLocationOnly(raw, lang);
     return loc ? { type: 'set_location', value: loc.locationText, city: loc.city } : null;
   }
 
   if (state === 'confirm') {
+    if (cmds.useMyLocation && cmds.useMyLocation.test(t)) return { type: 'use_my_location' };
     if (cmds.support.test(t)) return { type: 'support' };
     // Changes first: "change location to Adyar" must not be read as a plain yes/no.
     let m = matchFirst(t, cmds.setLocation);

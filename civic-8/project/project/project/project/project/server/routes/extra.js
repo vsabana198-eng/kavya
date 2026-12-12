@@ -2,14 +2,35 @@
 import { Router } from 'express';
 import db from '../db.js';
 import { runEscalations } from '../escalation.js';
-import { windowFor, deadlineFor } from '../config.js';
+import { windowFor, deadlineFor, CATEGORIES } from '../config.js';
 import { badRequest, isNonEmptyString } from './util.js';
-import { simNow, nowFor, shape, complaintView, areaOf } from '../view.js';
+import { simNow, nowFor, shape, complaintView, areaOf, findDuplicates } from '../view.js';
 import { actionLimit, deviceKey } from '../rateLimit.js';
 
 const router = Router();
 const iso = (ms) => new Date(ms).toISOString();
 const id$ = (req) => String(req.params.id || '').toUpperCase();
+
+// ---------- POST /api/duplicates/check (pre-flight "already reported?") ----------
+
+router.post('/duplicates/check', (req, res) => {
+  const { category, location_text, lat, lng } = req.body || {};
+  if (!CATEGORIES.includes(category)) return badRequest(res, 'BAD_CATEGORY');
+  const latOk = lat === undefined || lat === null || lat === '';
+  const lngOk = lng === undefined || lng === null || lng === '';
+  let latN = null, lngN = null;
+  if (!latOk || !lngOk) {
+    latN = Number(lat); lngN = Number(lng);
+    if (!Number.isFinite(latN) || !Number.isFinite(lngN) || Math.abs(latN) > 180 || Math.abs(lngN) > 180) {
+      return badRequest(res, 'BAD_COORDS');
+    }
+    latN = Math.round(latN * 1e5) / 1e5; lngN = Math.round(lngN * 1e5) / 1e5;
+  }
+  const text = isNonEmptyString(location_text, 200) ? location_text.trim() : null;
+  if (!text && latN === null) return badRequest(res, 'BAD_LOCATION');
+  const duplicates = findDuplicates({ category, locationText: text, lat: latN, lng: lngN });
+  return res.json({ duplicates });
+});
 
 // ---------- resident: "Was it fixed?" ----------
 

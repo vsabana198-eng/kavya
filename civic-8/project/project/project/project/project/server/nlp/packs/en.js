@@ -155,12 +155,14 @@ export default {
     },
     // Severity words that indicate the user is talking about severity at all ("make it urgent").
     severityMention: /\b(?:severity|priority|urgency|serious|urgent|critical|minor|dangerous)\b|\bmake it\b/,
-    // "change location to X" / "location is X" / "it's on X".
+    // "change location to X" / "location is X" / "it's on X" / "use my location".
     setLocation: [
       /\b(?:change|set|make|update|correct|fix)\s+(?:the\s+)?(?:location|place|address|area)\s+(?:to|as|is)?\s*(.+)$/,
       /\b(?:location|place|address|area)\s+(?:is|to|should be)\s+(.+)$/,
       /^(?:it(?:'s| is)|its)\s+(?:on|at|near|in|opposite|beside)\s+(.+)$/,
     ],
+    // "use my location" (GPS): handled by the client, which fetches the fix.
+    useMyLocation: /\b(?:use|take|detect)(?:\s+my)?\s+(?:current\s+)?(?:gps\s+)?location\b|\bmy\s+(?:current\s+)?location\b|\bgps\b/,
     // "change category to X" / "make it a X".
     setCategory: [
       /\b(?:change|set|make|update)\s+(?:the\s+)?(?:category|type|problem|issue)\s+(?:to|as|is)?\s*(.+)$/,

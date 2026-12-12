@@ -170,6 +170,7 @@ export function startHandsFree(h) {
       const cmd = res.command || { type: 'unclear' };
 
       if (state === 'need_location') {
+        if (cmd.type === 'use_my_location') { await say(t('hf.useMyLocationPrompt')); continue; }
         if (cmd.type === 'set_location') { draft = { ...draft, locationText: cmd.value, city: cmd.city || draft.city, needsLocation: false }; state = 'confirm'; h.onDraft(draft); await say(readBack(draft)); }
         else if (cmd.type === 'cancel') { state = 'new'; draft = null; h.onDraft(null); await say(t('hf.cancelled')); }
         else if (cmd.type === 'repeat') await say(t('hf.askLocation'));
@@ -205,6 +206,7 @@ export function startHandsFree(h) {
       }
 
       // state === 'confirm'
+      if (cmd.type === 'use_my_location') { await say(t('hf.useMyLocationPrompt')); continue; }
       if (cmd.type === 'confirm') {
         if (!draft.locationText) { state = 'need_location'; await say(t('hf.needLocation')); continue; }
         try {

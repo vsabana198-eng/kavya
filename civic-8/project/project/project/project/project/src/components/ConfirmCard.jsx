@@ -1,6 +1,7 @@
 // ConfirmCard: review and correct the extracted draft before registering.
 import { useState } from 'react';
-import { MapPin, Home, Flag, Quote, AlertCircle, Users } from 'lucide-react';
+import { MapPin, Home, Flag, Quote, AlertCircle, Users, Navigation } from 'lucide-react';
+import api from '@/api/client';
 import { makeT } from '@/i18n';
 
 const CATEGORIES = ['POTHOLE', 'GARBAGE', 'STREETLIGHT'];
@@ -18,8 +19,54 @@ export default function ConfirmCard({ draft, onConfirm, onSpeakAgain, onSupport,
   const [location, setLocation] = useState(draft.locationText || '');
   const [severity, setSeverity] = useState(draft.severity || 'MEDIUM');
   const [showCatError, setShowCatError] = useState(false);
+  const [coords, setCoords] = useState(null); // { lat, lng } when a GPS fix backs the location
+  const [geoBusy, setGeoBusy] = useState(false);
+  const [geoError, setGeoError] = useState(null); // 'denied' | 'unavailable' | 'timeout' | 'outside'
+  const [distanceDupes, setDistanceDupes] = useState([]);
   // Detect user corrections (draft_corrected telemetry): initial values vs submitted values.
   const initial = { category: draft.category || '', location: draft.locationText || '', severity: draft.severity || 'MEDIUM' };
+
+  // GPS -> fill the location, resolve the nearest area, re-check duplicates by distance.
+  const useMyLocation = () => {
+    setGeoError(null);
+    if (!('geolocation' in navigator)) { setGeoError('unavailable'); return; }
+    setGeoBusy(true);
+    const done = () => setGeoBusy(false);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        done();
+        const lat = Math.round(pos.coords.latitude * 1e5) / 1e5;
+        const lng = Math.round(pos.coords.longitude * 1e5) / 1e5;
+        setCoords({ lat, lng });
+        (async () => {
+          let areaName = null;
+          try {
+            const g = await api.geoNearest(lat, lng);
+            if (g && g.inChennai) areaName = g.area;
+            else setGeoError('outside');
+          } catch { /* keep raw coords as the location text */ }
+          if (areaName) {
+            setLocation((cur) => cur.trim() || areaName);
+            setGeoError(null);
+          }
+          try {
+            const cat = category || draft.category;
+            if (cat) {
+              const d = await api.checkDuplicates(cat, areaName || location.trim(), lat, lng);
+              setDistanceDupes(d.duplicates || []);
+            }
+          } catch { /* duplicate check is best-effort */ }
+        })();
+      },
+      (err) => {
+        done();
+        if (err && (err.code === 1 || err.name === 'NotAllowedError')) setGeoError('denied');
+        else if (err && (err.code === 3 || err.name === 'TimeoutError')) setGeoError('timeout');
+        else setGeoError('unavailable');
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  };
 
   const submit = () => {
     if (!category) {
@@ -27,7 +74,7 @@ export default function ConfirmCard({ draft, onConfirm, onSpeakAgain, onSupport,
       return;
     }
     if (!location.trim()) return;
-    onConfirm({ category, location_text: location.trim(), city: draft.city || 'Chennai', severity, original_text: draft.rawText });
+    onConfirm({ category, location_text: location.trim(), city: draft.city || 'Chennai', severity, original_text: draft.rawText, ...(coords ? { lat: coords.lat, lng: coords.lng } : {}) });
     if (onFiled) {
       const corrected = [];
       if (category !== initial.category) corrected.push('category');
@@ -37,6 +84,7 @@ export default function ConfirmCard({ draft, onConfirm, onSpeakAgain, onSupport,
     }
   };
 
+  const dupes = (distanceDupes.length ? distanceDupes : draft.duplicates || []);
   return (
     <div className="card p-6 sm:p-8 animate-fade-up" aria-label={t('confirmTitle')}>
       <h2 className="text-xl sm:text-2xl font-bold mb-6">{t('confirmTitle')}</h2>
@@ -47,14 +95,14 @@ export default function ConfirmCard({ draft, onConfirm, onSpeakAgain, onSupport,
         </div>
       )}
 
-      {(draft.duplicates || []).length > 0 && (
+      {(dupes || []).length > 0 && (
         <div className="rounded-2xl bg-accent-wash border border-accent/30 p-4 mb-5" role="status">
           <div className="flex items-center gap-2 font-bold text-accent-dark mb-1"><Users size={16} /> Already reported nearby</div>
           <p className="text-sm text-ink/70 mb-3">Adding your voice raises its priority without making a new complaint.</p>
           <ul className="space-y-2">
-            {draft.duplicates.map((d) => (
+            {dupes.map((d) => (
               <li key={d.id} className="flex items-center justify-between gap-3 text-sm">
-                <span><span className="font-bold">{d.id}</span> · {d.location_text} · {d.support_count + 1} {d.support_count === 0 ? 'person' : 'people'}{d.is_demo === 1 ? ' (sample)' : ''}</span>
+                <span><span className="font-bold">{d.id}</span> · {d.location_text} · {d.distance_m != null ? `${d.distance_m} m away · ` : ''}{d.support_count + 1} {d.support_count === 0 ? 'person' : 'people'}{d.is_demo === 1 ? ' (sample)' : ''}</span>
                 <button type="button" className="btn-secondary !min-h-[40px] text-sm shrink-0" disabled={busy} onClick={() => onSupport && onSupport(d.id)}>Add my voice</button>
               </li>
             ))}
@@ -98,15 +146,32 @@ export default function ConfirmCard({ draft, onConfirm, onSpeakAgain, onSupport,
           <label htmlFor="confirm-location" className="flex items-center gap-1.5 text-sm font-semibold text-ink/70 mb-2">
             <MapPin size={15} /> {t('confirmLocation')}
           </label>
-          <input
-            id="confirm-location"
-            type="text"
-            value={location}
-            onChange={(e) => setLocation(e.target.value)}
-            placeholder={t('locationPlaceholder')}
-            maxLength={200}
-            className="w-full rounded-2xl border border-ink/15 bg-white px-4 py-3 text-base min-h-[48px] focus:border-accent"
-          />
+          {geoError && (
+            <p className="text-sm font-semibold text-danger mb-2" role="alert">{t(`geoError${geoError.charAt(0).toUpperCase()}${geoError.slice(1)}`)}</p>
+          )}
+          {coords && (
+            <p className="text-xs text-ink/50 mb-2" role="status">GPS: {coords.lat}, {coords.lng} (approximate area resolution, no survey boundaries)</p>
+          )}
+          <div className="flex gap-2">
+            <input
+              id="confirm-location"
+              type="text"
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder={t('locationPlaceholder')}
+              maxLength={200}
+              className="flex-1 rounded-2xl border border-ink/15 bg-white px-4 py-3 text-base min-h-[48px] focus:border-accent"
+            />
+            <button
+              type="button"
+              onClick={useMyLocation}
+              disabled={geoBusy || busy}
+              title={t('useMyLocation')}
+              className="btn-secondary !min-h-[48px] shrink-0 inline-flex items-center gap-1.5 text-sm"
+            >
+              <Navigation size={15} className={geoBusy ? 'animate-spin' : ''} /> {geoBusy ? '…' : t('useMyLocation')}
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-4">

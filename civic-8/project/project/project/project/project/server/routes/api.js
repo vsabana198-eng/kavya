@@ -13,7 +13,16 @@ import { actionLimit, deviceKey } from '../rateLimit.js';
 import { parseCommand, } from '../nlp/commands.js';
 import { categoryOf } from '../nlp/extract.js';
 import { clarifyCategoryReply } from '../messages.js';
+import { nearestArea } from '../geo.js';
 import extraRouter from './extra.js';
+
+const roundCoords = (lat, lng) => {
+  const to = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) && Math.abs(n) <= 180 ? Math.round(n * 1e5) / 1e5 : null;
+  };
+  return { lat: to(lat), lng: to(lng) };
+};
 
 const router = Router();
 
@@ -49,6 +58,11 @@ router.post('/interpret', (req, res) => {
     }
   }
 
+  // Optional GPS fix: used for duplicate detection by distance and area resolution.
+  const geo = roundCoords(req.body?.lat, req.body?.lng);
+  const hasFix = geo.lat !== null && geo.lng !== null;
+  if ((req.body?.lat !== undefined || req.body?.lng !== undefined) && !hasFix) return badRequest(res, 'BAD_COORDS');
+
   const { result, usedIndex } = extractBest(candidates, lang, ids);
 
   if (result.intent === 'status') {
@@ -63,7 +77,7 @@ router.post('/interpret', (req, res) => {
   const asksCategory = context && context.state === 'clarify_category';
   if (asksCategory) {
     const bare = categoryOf(candidates[0], lang);
-    if (bare) return res.json({ intent: 'file', draft: { ...result, category: bare, confidence: 1, needsLocation: !result.locationText, duplicates: findDuplicates({ category: bare, locationText: result.locationText }) } });
+    if (bare) return res.json({ intent: 'file', draft: { ...result, category: bare, confidence: 1, needsLocation: !result.locationText, duplicates: findDuplicates({ category: bare, locationText: result.locationText, lat: hasFix ? geo.lat : null, lng: hasFix ? geo.lng : null }) } });
     if (result.intent !== 'file') return res.json({ intent: 'unknown', ...unknownReply(lang) });
   }
 
@@ -72,11 +86,26 @@ router.post('/interpret', (req, res) => {
     if (!result.category || result.confidence < 0.7) {
       return res.json({ intent: 'clarify', clarify: 'category', ...clarifyCategoryReply(lang), draft: { ...result, heardAs: candidates[0], usedAlternativeIndex: usedIndex, needsLocation: !result.locationText, duplicates: [] } });
     }
-    const duplicates = findDuplicates({ category: result.category, locationText: result.locationText });
+    const duplicates = findDuplicates({ category: result.category, locationText: result.locationText, lat: hasFix ? geo.lat : null, lng: hasFix ? geo.lng : null });
+    const nearest = hasFix ? nearestArea(geo.lat, geo.lng) : null;
+    if (nearest) return res.json({ intent: 'file', draft: { ...result, heardAs: candidates[0], usedAlternativeIndex: usedIndex, needsLocation: !result.locationText && !nearest, locationText: result.locationText || nearest.area, nearestArea: nearest.area, nearestDistanceMeters: nearest.distanceMeters, duplicates } });
     return res.json({ intent: 'file', draft: { ...result, heardAs: candidates[0], usedAlternativeIndex: usedIndex, needsLocation: !result.locationText, duplicates } });
   }
 
   return res.json({ intent: 'unknown', ...unknownReply(lang) });
+});
+
+// ---------- POST /api/geo/nearest ----------
+
+router.post('/geo/nearest', (req, res) => {
+  const { lat, lng } = req.body || {};
+  const geo = roundCoords(lat, lng);
+  if (geo.lat === null || geo.lng === null) return badRequest(res, 'BAD_COORDS');
+  const nearest = nearestArea(geo.lat, geo.lng);
+  if (!nearest) {
+    return res.json({ inChennai: false, note: 'Approximate area centres only; no survey boundaries.' });
+  }
+  return res.json({ inChennai: true, area: nearest.area, distanceMeters: nearest.distanceMeters, note: 'Approximate area centres only; no survey boundaries.' });
 });
 
 // ---------- POST /api/complaints (retry-safe: request_id replay + device spam control) ----------

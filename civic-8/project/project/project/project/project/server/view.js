@@ -2,6 +2,7 @@
 import db from './db.js';
 import { runEscalations } from './escalation.js';
 import { LEVELS } from './config.js';
+import { haversine } from './geo.js';
 import enPack from './nlp/packs/en.js';
 
 export function simNow() { return Date.now() + db.getClockOffset(); }
@@ -50,8 +51,11 @@ export function complaintView(id) {
 const tokens = (s) => new Set(String(s).toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 1 && !['street', 'road', 'st', 'rd', 'near', 'the', 'main'].includes(w)));
 
 // Open complaints of the same category, recently filed, at a similar place.
-export function findDuplicates({ category, locationText }, windowDays = 5) {
-  if (!category || !locationText) return [];
+// With a GPS fix, "exact duplicate" = same category within 100 m and 5 days (distance shown);
+// otherwise text similarity decides as before.
+export function findDuplicates({ category, locationText, lat = null, lng = null }, windowDays = 5) {
+  if (!category || (!locationText && (lat === null || lng === null))) return [];
+  const hasFix = lat !== null && lng !== null && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng));
   const area = areaOf(locationText);
   const tk = tokens(locationText);
   const now = simNow();
@@ -59,12 +63,21 @@ export function findDuplicates({ category, locationText }, windowDays = 5) {
   for (const c of db.getOpenComplaints()) {
     if (c.category !== category) continue;
     if (now - new Date(c.created_at).getTime() > windowDays * 86400_000) continue;
-    const same = areaOf(c.location_text) === area && area !== 'Unknown';
-    const t2 = tokens(c.location_text);
-    const inter = [...tk].filter((x) => t2.has(x)).length;
-    const jac = tk.size || t2.size ? inter / (tk.size + t2.size - inter) : 0;
-    if (!same && jac < 0.6) continue;
-    out.push({ id: c.id, location_text: c.location_text, support_count: c.support_count || 0, created_at: c.created_at, is_demo: c.is_demo, exact: jac >= 0.6 });
+    let exact = false;
+    let distanceMeters = null;
+    if (hasFix && c.lat !== null && c.lat !== undefined && c.lng !== null && c.lng !== undefined) {
+      distanceMeters = Math.round(haversine(Number(lat), Number(lng), c.lat, c.lng));
+      exact = distanceMeters <= 100;
+      if (!exact && distanceMeters > 4000) continue; // too far to be the same problem
+    } else {
+      const same = areaOf(c.location_text) === area && area !== 'Unknown';
+      const t2 = tokens(c.location_text);
+      const inter = [...tk].filter((x) => t2.has(x)).length;
+      const jac = tk.size || t2.size ? inter / (tk.size + t2.size - inter) : 0;
+      exact = jac >= 0.6;
+      if (!same && jac < 0.6) continue;
+    }
+    out.push({ id: c.id, location_text: c.location_text, support_count: c.support_count || 0, created_at: c.created_at, is_demo: c.is_demo, exact, distance_m: distanceMeters });
   }
-  return out.sort((a, b) => Number(b.exact) - Number(a.exact) || b.support_count - a.support_count).slice(0, 3);
+  return out.sort((a, b) => Number(b.exact) - Number(a.exact) || (a.distance_m ?? Infinity) - (b.distance_m ?? Infinity) || b.support_count - a.support_count).slice(0, 3);
 }

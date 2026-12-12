@@ -121,17 +121,16 @@ export const officerList = (pin, params = {}) => request(`/api/officer/complaint
 export const officerAck = (pin, id) => request(`/api/officer/complaints/${encodeURIComponent(id)}/ack`, { method: 'POST', body: '{}', ...officer(pin) });
 export const officerResolve = (pin, id, note) => request(`/api/officer/complaints/${encodeURIComponent(id)}/resolve`, { method: 'POST', body: JSON.stringify({ note }), ...officer(pin) });
 
-// A stable anonymous id so one phone can add its voice to a complaint only once.
-export function clientId() {
-  return _clientIdStatic();
-}
-
 // Fire-and-forget usage telemetry. Never blocks or breaks the UI; errors are swallowed.
 export function logEvent(event, mode = null, meta = null) {
   try {
     request('/api/events', { method: 'POST', body: JSON.stringify({ event, mode, meta }) }, 'en', { retryGet: false }).catch(() => {});
   } catch { /* telemetry must never break the app */ }
 }
+
+// ---- geo: GPS -> area, and pre-flight duplicate check ----
+export const geoNearest = (lat, lng) => request('/api/geo/nearest', { method: 'POST', body: JSON.stringify({ lat, lng }) });
+export const checkDuplicates = (category, location_text, lat, lng) => request('/api/duplicates/check', { method: 'POST', body: JSON.stringify({ category, location_text, lat, lng }) });
 
 // Batch 4: real officer accounts. Login -> bearer token (8h), stored in sessionStorage.
 export function officerLogin(username, password) {
@@ -147,5 +146,10 @@ export const officerNotifications = (token, limit = 200) => request(`/api/office
 export const officerExportCsv = (token) => request('/api/officer/export.csv', bearer(token));
 export const advanceComplaintToken = (token, id, days) => request(`/api/complaints/${encodeURIComponent(id)}/advance`, { method: 'POST', body: JSON.stringify({ days }), ...bearer(token) });
 
-const api = { advanceComplaint, verifyComplaint, supportComplaint, getAnalytics, getAccountability, officerList, officerAck, officerResolve, clientId, logEvent, interpret, createComplaint, newRequestId, getComplaint, getComplaints, resolveComplaint, demoAdvance, demoReset, getClock, health, officerLogin, officerMe, officerListToken, officerAckToken, officerResolveToken, officerAudit, officerNotifications, officerExportCsv, advanceComplaintToken };
+// A stable anonymous id so one phone can add its voice to a complaint only once.
+export function clientId() {
+  return _clientIdStatic();
+}
+
+const api = { advanceComplaint, verifyComplaint, supportComplaint, getAnalytics, getAccountability, officerList, officerAck, officerResolve, clientId, logEvent, interpret, createComplaint, newRequestId, getComplaint, getComplaints, resolveComplaint, demoAdvance, demoReset, getClock, health, officerLogin, officerMe, officerListToken, officerAckToken, officerResolveToken, officerAudit, officerNotifications, officerExportCsv, advanceComplaintToken, geoNearest, checkDuplicates };
 export default api;

@@ -1,7 +1,7 @@
 // Officer console (/officer). Batch 4: real accounts with bearer-token sessions.
 // SIMULATED: there is no real GCC integration; the console is labelled as such.
 import { useCallback, useEffect, useState } from 'react';
-import { ShieldCheck, RefreshCw, Clock, AlertTriangle, CheckCircle2, Users, ArrowLeft, LogOut, ScrollText, Bell, Download } from 'lucide-react';
+import { ShieldCheck, RefreshCw, Clock, AlertTriangle, CheckCircle2, Users, ArrowLeft, LogOut, ScrollText, Bell, Download, Navigation, ExternalLink } from 'lucide-react';
 import api from '@/api/client';
 import Timeline from './Timeline';
 
@@ -231,12 +231,27 @@ export default function OfficerConsole() {
                     {c.status === 'RESOLVED' && <span className="text-xs font-bold rounded-full bg-success-wash text-success px-2.5 py-1 inline-flex items-center gap-1"><CheckCircle2 size={12} /> {c.verified === 1 ? 'Resident confirmed' : 'Awaiting resident'}</span>}
                     {c.reopen_count > 0 && <span className="text-xs font-bold rounded-full bg-warn-wash text-warn px-2.5 py-1">Reopened ×{c.reopen_count}</span>}
                     {c.support_count > 0 && <span className="text-xs font-bold rounded-full bg-accent-wash text-accent-dark px-2.5 py-1 inline-flex items-center gap-1"><Users size={12} /> {c.support_count + 1} reporters</span>}
+                    {c.lat != null && c.lng != null && <span className="text-xs font-bold rounded-full bg-success-wash text-success px-2.5 py-1 inline-flex items-center gap-1" title={`GPS: ${c.lat}, ${c.lng}`}><Navigation size={12} /> GPS</span>}
                     {c.is_demo === 1 && <span className="text-xs font-semibold rounded-full border border-ink/20 text-ink/50 px-2 py-0.5">sample data</span>}
                     <span className="text-xs text-ink/50 ml-auto">priority {c.priority}</span>
                   </button>
                   {openId === c.id && detail && detail.id === c.id && (
                     <div className="border-t border-ink/10 p-4 sm:p-5 bg-cream/60 space-y-4">
                       <p className="text-sm text-ink/70">“{detail.original_text}”</p>
+                      {detail.lat != null && detail.lng != null && (
+                        <p className="text-sm inline-flex items-center gap-2">
+                          <Navigation size={14} className="text-success" />
+                          <span className="font-semibold">GPS fix:</span> {detail.lat}, {detail.lng}
+                          <a
+                            href={`https://www.openstreetmap.org/?mlat=${detail.lat}&mlon=${detail.lng}#map=18/${detail.lat}/${detail.lng}`}
+                            target="_blank"
+                            rel="noreferrer noopener"
+                            className="inline-flex items-center gap-1 text-accent-dark font-semibold underline underline-offset-4"
+                          >
+                            <ExternalLink size={13} /> Open in OpenStreetMap
+                          </a>
+                        </p>
+                      )}
                       <Timeline events={detail.events} title="History" />
                       {detail.status !== 'RESOLVED' ? (
                         <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
